@@ -7,7 +7,7 @@ import time
 import random
 
 from pathlib import Path
-from .util import Config
+from .utils import Config
 
 RETRYABLE_STATUS = {408, 429, 500, 502, 503, 504}
 
@@ -53,7 +53,7 @@ def download_file(load_path: str, save_path: Path, cfg: Config) -> bool:
     for count in range(1, cfg.max_retries + 1):
         try:
             digest, n = attempt(load_path, save_path, cfg)
-            return True
+            return digest, n
         except RetryableError as e:
             last = e
             if attempt < cfg.max_retries:
