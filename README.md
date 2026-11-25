@@ -24,7 +24,7 @@ Below is the complete list of pipelines implemented.
 
 |S. No.|Pipeline|Description|Writeup|
 |:----:|:------:|:---------:|:-----:|
-|1.|Web-Scale Pretraining|Extract and preprocess of web-scale pretraining data from common crawl.|[(link)]('/web_scale/writeup.md')|
+|1.|Web-Scale Pretraining|Extract and preprocess of web-scale pretraining data from common crawl.|[(link)](web_scale/writeup.md)|
 
 
 
