@@ -7,7 +7,7 @@ import time
 import random
 
 from pathlib import Path
-from .utils import Config
+from utils import Config, mkdir
 
 RETRYABLE_STATUS = {408, 429, 500, 502, 503, 504}
 
@@ -46,16 +46,16 @@ def attempt(url: str, temp: Path, cfg: Config) -> tuple[str, int]:
     return h.hexdigest(), n            
 
 def download_file(load_path: str, save_path: Path, cfg: Config) -> bool:
-    if save_path.exists() and (not save_path.endswith(".gz")):
+    if save_path.exists():
         return True
 
-    last = Exception | None = None
+    last: Exception | None = None
     for count in range(1, cfg.max_retries + 1):
         try:
             digest, n = attempt(load_path, save_path, cfg)
             return digest, n
         except RetryableError as e:
             last = e
-            if attempt < cfg.max_retries:
-                time.sleep(backoff(cfg, count, e.retry_after))
+            if count < cfg.max_retries:
+                time.sleep(backoff(cfg, count, 1.0))
     raise RuntimeError(f"gave up on {load_path} after {cfg.max_retries}.")

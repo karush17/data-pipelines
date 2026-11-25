@@ -1,22 +1,24 @@
 
 import time
 import argparse
+import logging
 
 from pathlib import Path
 from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, ThreadPoolExecutor, wait
 
 from manifest import Manifest
-from .download import download_file
-from .parse import parse_shard, cleanup
-from .shards import select_shards, shard_id_from_path
-from .utils import Config
+from download import download_file
+from parse import parse_shard, cleanup
+from shards import select_shards, shard_id_from_path
+from utils import Config, mkdir
 
 def run(cfg: Config) -> int:
     manifest = Manifest(cfg)
     paths = select_shards(cfg)
     ids = {shard_id_from_path(p): p for p in paths}
+    manifest.log("collected ids")
 
-    to_downs, to_parse = [sid for sid in sorted(ids)]
+    to_downs = to_parse = [sid for sid in sorted(ids)]
     manifest.log(f"ids to download: {to_downs}")
     manifest.log(f"ids to parse: {to_parse}")
     if manifest.is_manifest():
@@ -28,6 +30,7 @@ def run(cfg: Config) -> int:
 
     raw_dir = cfg.data / "raw" / cfg.crawl_id
     ingest_dir = cfg.data / "ingest" / cfg.crawl_id
+    map(mkdir, (raw_dir, ingest_dir))
     pending = {}
     n_downloaded, n_parsed, n_failed = 0, 0, 0
     to = time.time()
@@ -66,13 +69,19 @@ def run(cfg: Config) -> int:
                         n_parsed += 1
 
         manifest.log(f"end, n_downloaded: {n_downloaded}, n_parsed: {n_parsed}, n_failed: {n_failed}")
+        cleanup(raw_dir)
         return 0
 
 if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
+        force=True
+    )   
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default = "config.yaml")
     a = ap.parse_args()
-    cfg = Config(a.config)
+    cfg = Config.load(a.config)
     run(cfg)
 
 

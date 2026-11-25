@@ -2,8 +2,8 @@ import gzip
 import random
 from pathlib import Path
 
-from .download import download_file
-from .utils import Config, atomic_write_text
+from download import download_file
+from utils import Config, atomic_write_text, mkdir
 
 SUFFIX = ".warc.wet.gz"
 
@@ -22,7 +22,8 @@ def select_shards(cfg: Config) -> list[str]:
         return out.read_text().split()
 
     paths_gz = cfg.data / "meta" / cfg.crawl_id / "wet.paths.gz"
-    download_file(f"{cfg.base_url}crawl_data/{cfg.crawl_id}/wet.paths.gz", paths_gz, cfg)
+    mkdir(cfg.data / "meta" / cfg.crawl_id)
+    download_file(f"{cfg.base_url}crawl-data/{cfg.crawl_id}/wet.paths.gz", paths_gz, cfg)
     with gzip.open(paths_gz, "rt") as f:
         all_paths = sorted(line.strip() for line in f if line.strip())
 

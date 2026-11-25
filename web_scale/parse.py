@@ -3,7 +3,7 @@ import pyarrow.parquet as pq
 
 from warcio.archiveiterator import ArchiveIterator
 from pathlib import Path
-from .utils import sha256_file
+from utils import sha256_file, mkdir
 
 SCHEMA = pa.schema([
     ("doc_id", pa.string()),
@@ -16,6 +16,7 @@ BATCH_ROWS = 2000
 
 def parse_shard(raw_path: str, out_path: str) -> dict:
     raw, out = list(map(Path, [raw_path, out_path]))
+    map(mkdir, (raw, out))
     stats = {"n_records": 0, "n_docs": 0, "n_empty": 0, "n_decode_errors": 0, "n_chars": 0}
     cols = dict[str, list] = {f.name: [] for f in SCHEMA}
 
@@ -58,7 +59,7 @@ def parse_shard(raw_path: str, out_path: str) -> dict:
     stats["out_bytes"] = out.stat().st_size
     return stats
 
-def cleanup(raw_path: str) -> None:
+def cleanup(raw_path: str | Path) -> None:
     raw_path = Path(raw_path)
     if raw_path.exists():
         raw_path.rmdir()

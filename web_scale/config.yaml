@@ -1,4 +1,4 @@
-crawl_id: CC-MAIN-2024-51
+crawl_id: CC-MAIN-2026-47
 base_url: https://data.commoncrawl.org/
 num_shards: 10
 seed: 1234
@@ -7,9 +7,9 @@ data_dir: data
 raw_dir: raw
 ingest_dir: ingest
 manifest_dir: manifest
-donwload_workers: 6
+download_workers: 6
 parse_workers: 2
 max_retries: 6
 backoff_base_s: 2.0
-backoff_max_s: 120.0
+backoff_max_s: 10.0
 timeout_s: 60.0

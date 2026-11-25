@@ -42,7 +42,7 @@ class Config:
 
     @property
     def data(self) -> Path:
-        return Path(self.data_dir)
+        return Path(self.data_dir).resolve()
 
 def canonical_json(obj) -> str:
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -60,3 +60,6 @@ def sha256_file(path: Path, chunk: int = 1 << 20) -> str:
 def atomic_write_text(final: Path, text: str) -> None:
     final.write_text(text)
 
+def mkdir(path: Path | str):
+    path = Path(path)
+    path.mkdir(parents = True, exist_ok = True)
