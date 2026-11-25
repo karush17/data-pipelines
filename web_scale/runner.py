@@ -18,9 +18,8 @@ def run(cfg: Config) -> int:
     ids = {shard_id_from_path(p): p for p in paths}
     manifest.log("collected ids")
 
-    to_downs = to_parse = [sid for sid in sorted(ids)]
-    manifest.log(f"ids to download: {to_downs}")
-    manifest.log(f"ids to parse: {to_parse}")
+    to_downs = [sid for sid in sorted(ids)]
+    to_parse = [sid for sid in sorted(ids)]
     if manifest.is_manifest():
         raw, ingest = manifest.get_manifest()
         for sid in list(raw.keys()):
@@ -30,7 +29,8 @@ def run(cfg: Config) -> int:
 
     raw_dir = cfg.data / "raw" / cfg.crawl_id
     ingest_dir = cfg.data / "ingest" / cfg.crawl_id
-    map(mkdir, (raw_dir, ingest_dir))
+    mkdir(raw_dir)
+    mkdir(ingest_dir)
     pending = {}
     n_downloaded, n_parsed, n_failed = 0, 0, 0
     to = time.time()
@@ -41,35 +41,38 @@ def run(cfg: Config) -> int:
             manifest.log(f"submitted for download: {sid}")
             pending[fut] = ("download", sid, {"t": time.time()})
 
-            while pending:
-                done, _ = wait(pending, return_when = FIRST_COMPLETED)
-                for fut in done:
-                    kind, sid, ctx = pending.pop(fut)
-                    try:
-                        res = fut.result()
-                    except Exception as e:
-                        manifest.log(f"shard failed: {sid}")
-                        n_failed += 1
-                        continue
+        while pending:
+            done, _ = wait(pending, return_when = FIRST_COMPLETED)
+            for fut in done:
+                kind, sid, ctx = pending.pop(fut)
+                try:
+                    res = fut.result()
+                except Exception as e:
+                    manifest.log(f"shard failed: {sid}, {type(e).__name__}: {e}")
+                    n_failed += 1
+                    continue
 
-                    if kind == "download":
-                        manifest.log(f"downloaded shard: {sid}")
-                        raw = raw_dir / f"{sid}.warc.wet.gz"
-                        manifest.commit_raw(raw, sid)
-                        manifest.log(f"committed downloaded shard: {sid}")
-                        pfut = cpu.submit(parse_shard, str(raw), str(ingest_dir / f"{sid}.parquet"))
-                        manifest.log(f"submitted for parsing: {sid}")
-                        pending[pfut] = ("parse", sid, {"t": time.time(), "dl": res})
-                        n_downloaded += 1
-                    else:
-                        dl_res = ctx["dl"]
-                        manifest.log(f"parsed shard: {sid}")
-                        manifest.commit_ingest(str(ingest_dir / f"{sid}.parquet"), sid)
-                        manifest.log(f"committed parsed shard: {sid}")
-                        n_parsed += 1
+                if kind == "download":
+                    manifest.log(f"downloaded shard: {sid}")
+                    raw = raw_dir / f"{sid}.warc.wet.gz"
+                    manifest.commit_raw(raw, sid)
+                    manifest.log(f"committed downloaded shard: {sid}")
+                    pfut = cpu.submit(parse_shard, str(raw), str(ingest_dir / f"{sid}.parquet"))
+                    manifest.log(f"submitted for parsing: {sid}")
+                    pending[pfut] = ("parse", sid, {"t": time.time(), "dl": res})
+                    n_downloaded += 1
+                    manifest.update_manifest()
+                else:
+                    dl_res = ctx["dl"]
+                    manifest.log(f"parsed shard: {sid}")
+                    manifest.commit_ingest(str(ingest_dir / f"{sid}.parquet"), sid)
+                    manifest.log(f"committed parsed shard: {sid}")
+                    n_parsed += 1
+                    manifest.update_manifest()
 
         manifest.log(f"end, n_downloaded: {n_downloaded}, n_parsed: {n_parsed}, n_failed: {n_failed}")
-        cleanup(raw_dir)
+        manifest.dump_log()
+        # cleanup(raw_dir)
         return 0
 
 if __name__ == "__main__":

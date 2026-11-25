@@ -39,6 +39,8 @@ def attempt(url: str, temp: Path, cfg: Config) -> tuple[str, int]:
             with open(temp, "wb") as f:
                 for chunk in r.iter_content(chunk_size = 1024 * 1024):
                     f.write(chunk)
+                    h.update(chunk)
+                    n += len(chunk)
     except (requests.ConnectionError, requests.Timeout, requests.exceptions.ChunkedEncodingError) as e:
         raise RetryableError(f"{type(e).__name__}: {e}") from e
     if expected is not None and int(expected) != n:

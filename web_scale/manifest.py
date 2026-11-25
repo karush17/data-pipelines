@@ -16,21 +16,20 @@ class Manifest:
         self.raw_manifest = defaultdict(str)
         self.ingest_manifest = defaultdict(str)
         if self.is_manifest():
-            self.raw_manifest = defaultdict(str)
-            self.ingest_manifest = defaultdict(str)
+            self.raw_manifest, self.ingest_manifest = self.get_manifest()
         self.logger = logging.getLogger(__name__)
         self.logger.setLevel(logging.INFO)
         self.logger.propagate = True
         self.running_log = defaultdict(list)
 
     def commit_raw(self, path: str, sid: str):
-        self.raw_manifest[sid] = path
+        self.raw_manifest[sid] = str(path)
 
     def commit_ingest(self, path: str, sid: str):
-        self.ingest_manifest[sid] = path
+        self.ingest_manifest[sid] = str(path)
 
     def update_manifest(self):
-        with open(self.manifest_path, "w") as f:
+        with open(str(self.manifest_path), "w") as f:
             json.dump({"raw": self.raw_manifest, "ingest": self.ingest_manifest}, f)
 
     def is_manifest(self):
@@ -46,7 +45,7 @@ class Manifest:
 
 
     def get_manifest(self):
-        with open(self.manifest_path, "r") as f:
+        with open(str(self.manifest_path), "r") as f:
             try:
                 manifest = json.load(f)
             except Exception as e:

@@ -8,17 +8,17 @@ from utils import sha256_file, mkdir
 SCHEMA = pa.schema([
     ("doc_id", pa.string()),
     ("url", pa.string()),
-    ("warc_data", pa.string()),
+    ("warc_date", pa.string()),
     ("cc_lang", pa.string()),
     ("text", pa.string())
 ])
-BATCH_ROWS = 2000
+BATCH_ROWS = 1000
 
 def parse_shard(raw_path: str, out_path: str) -> dict:
     raw, out = list(map(Path, [raw_path, out_path]))
-    map(mkdir, (raw, out))
+    mkdir(out.parent)
     stats = {"n_records": 0, "n_docs": 0, "n_empty": 0, "n_decode_errors": 0, "n_chars": 0}
-    cols = dict[str, list] = {f.name: [] for f in SCHEMA}
+    cols : dict[str, list] = {f.name: [] for f in SCHEMA}
 
     writer = pq.ParquetWriter(out, SCHEMA, compression = "zstd")
 
@@ -43,10 +43,10 @@ def parse_shard(raw_path: str, out_path: str) -> dict:
                 stats["n_empty"] += 1
                 continue
             h = rec.rec_headers
-            cols["doc_id"].append(h.get_header("WARC-Target-ID"))
+            cols["doc_id"].append(h.get_header("WARC-Record-ID"))
+            cols["warc_date"].append(h.get_header("WARC-Date"))
+            cols["cc_lang"].append(h.get_header("WARC-Identified-Content-Language"))
             cols["url"].append(h.get_header("WARC-Target-URI"))
-            cols["warc_date"].append(h.get_header("WARC-Target-Date"))
-            cols["cc_lang"].append(h.get_header("WARC-Target-Identified-Content-Language"))
             cols["text"].append(text)
             stats["n_docs"] += 1
             stats["n_chars"] += len(text)
