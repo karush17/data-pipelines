@@ -9,7 +9,7 @@ Each directory consists of a data pipeline. Pipeline description is included in 
 Run the pipeline on fixed data.
 
 ```
-python main.py
+python runner.py
 ```
 
 Run tests for each component.
