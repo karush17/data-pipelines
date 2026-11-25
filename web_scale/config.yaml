@@ -4,8 +4,9 @@ num_shards: 10
 seed: 1234
 
 data_dir: data
-manifest_dir: manifests
-log_dir: logs
+raw_dir: raw
+ingest_dir: ingest
+manifest_dir: manifest
 donwload_workers: 6
 parse_workers: 2
 max_retries: 6

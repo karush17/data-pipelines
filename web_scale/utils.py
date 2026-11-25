@@ -8,10 +8,6 @@ from pathlib import Path
 
 PKG_DIR = Path(__file__).resolve().parent
 
-STAGE_MODULES = {
-    "ingest": ["util.py", "shards.py", "download.py", "parse.py"],
-}
-
 CONTENT_KEYS = ("crawl_id", "base_url", "num_shards", "seed")
 
 @dataclass(frozen=True)
@@ -22,7 +18,8 @@ class Config:
     seed: int
     data_dir: str
     manifest_dir: str
-    log_dir: str
+    raw_dir: str
+    ingest_dir: str
     download_workers: int
     parse_workers: int
     max_retries: int
