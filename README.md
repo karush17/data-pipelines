@@ -4,7 +4,7 @@ This repositroy is a collection of data pipelines implemented from scratch. Pipe
 
 ## Usage
 
-Each directory consists of a data pipeline. Pipeline description is included in `description.md`. Datasets are included in the `data` directory. Test cases are included in the `test.py` file. `writeup.md` includes system design, documentation and explanaiton of choices.
+Each directory consists of a data pipeline. Pipeline description is included in `description.md`. Datasets are downloaded and processed in the `data` directory. Test cases are included in the `test.py` file. `writeup.md` includes system design, documentation and explanation of choices.
 
 Run the pipeline on fixed data.
 
