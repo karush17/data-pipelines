@@ -4,6 +4,7 @@ from collections import defaultdict
 from itertools import combinations
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datasketch import MinHash, MinHashLSH
+from manifest import DedupManifest
 from utils import process_parquets, Config
 from typing import Iterable
 
@@ -17,6 +18,9 @@ def dedup_parquets(
     exact_seen: dict[str, int] = {}
     signatures: list[MinHash | None] = {}
     row_ids: list[tuple[Path, int]] = []
+    manifest = DedupManifest(cfg)
+    for k, _ in manifest.manifest.items():
+        paths.remove(Path(k))
 
     lsh = MinHashLSH(threshold = cfg.threshold, num_per = cfg.num_perm)
 
@@ -40,6 +44,8 @@ def dedup_parquets(
                 raise RuntimeError(f"failed to process path {path}.")
 
             file_offset = len(signatures)
+            manifest.commit(str(path), local_idx)
+            manifest.update_manifest()
             for local_idx, exact_hash, signature in file_results:
                 global_idx = file_offset + local_idx
 
@@ -83,11 +89,22 @@ def dedup_parquets(
 
         keep_idxs = (members[0] for members in clusters.values())
 
-        return [{
+        dedup_idxs = [{
             "file": str(row_ids[i][0]),
             "row": row_ids[i][1],
             "global_idx": i
         } for i in sorted(keep_idxs)]
+
+        for k, v in manifest.manifest.items():
+            i += 1
+            record = {
+                "file": str(k),
+                "row": v,
+                "global_idx": i
+            }
+            dedup_idxs.append(record)
+        
+        return dedup_idxs
 
     
 
