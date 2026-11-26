@@ -12,6 +12,12 @@ Run the pipeline on fixed data. Each pipeline has several isolated stages, main 
 python runner.py
 ```
 
+Throughput profiling is carried out using `py-spy`. Each component may be profiled separately.
+
+```
+sudo py-spy record -o record_runner.svg -- python runner.py
+```
+
 Run tests for each component.
 
 ```

@@ -1,6 +1,7 @@
 import hashlib
 import json
 import yaml
+import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -11,6 +12,8 @@ from pathlib import Path
 PKG_DIR = Path(__file__).resolve().parent
 BATCH = 2000
 CONTENT_KEYS = ("crawl_id", "base_url", "num_shards", "seed")
+MINHASH_SEED = 1          # fixed: every worker must use the same permutations
+MINHASH_SCHEME = "affine32"
 
 @dataclass(frozen=True)
 class Config:
@@ -28,6 +31,9 @@ class Config:
     backoff_base_s: float
     backoff_max_s: float
     timeout_s: float
+    n_gram: int
+    threshold: float
+    num_perm: int
 
     @classmethod
     def load(cls, path: str | Path) -> "Config":
@@ -76,39 +82,36 @@ def shingles(text: str, k: int = 3) -> set[str]:
         return {" ".join(words)} if words else set()
     return {" ".join(words[i : i + k]) for i in range(len(words) - k + 1)}
 
-def minhash_signature(text: str, num_perm: int = 128, k: int = 3) -> MinHash:
-    m = MinHash(num_perm = num_perm)
-    for shingle in shingles(text, k = k):
-        m.update(shingle.encode("utf-8"))
-    return m
-
 
 def process_parquets(
         path: str | Path,
         columns: list[str],
         text_key: str = "text",
         num_perm: int = 128,
-        k: int = 3
-) -> list[tuple[int, str, MinHash]]:
-    if columns == None:
+        k: int = 3,
+) -> tuple[list[str], np.ndarray, np.ndarray]:
+    """Returns (exact_hashes, hashvalues[n, num_perm], has_signature[n]) in file row order."""
+    if not columns:
         raise ValueError("input cols not provided.")
-
     if text_key not in columns:
         raise ValueError("text not in cols.")
 
     pf = pq.ParquetFile(path)
-    results = []
-    for batch in pf.iter_batches(
-        batch_size = BATCH,
-        columns = columns,
-        use_threads = True
-    ):
-        texts = batch.column(text_key).to_pylist()
-        for local_idx, text in enumerate(texts):
+    n = pf.metadata.num_rows
+    exact_hashes: list[str] = []
+    hashvalues = np.zeros((n, num_perm), dtype=np.uint64)
+    has_sig = np.zeros(n, dtype=bool)
+    m = MinHash(num_perm=num_perm, seed=MINHASH_SEED, scheme=MINHASH_SCHEME)
+    row = 0
+    for batch in pf.iter_batches(batch_size=BATCH, columns=columns, use_threads=True):
+        for text in batch.column(text_key).to_pylist():
             normalized = normalize(text)
-            exact_hash = sha256_bytes(normalized.encode("utf-8"))
-            signature = minhash_signature(normalized, num_perm = num_perm, k = k)
-            results.append((local_idx, exact_hash, signature))
-
-    return results
-
+            exact_hashes.append(sha256_bytes(normalized.encode("utf-8")))
+            sh = shingles(normalized, k=k)
+            if sh:
+                m.clear()
+                m.update_batch([s.encode("utf-8") for s in sh])
+                hashvalues[row] = m.hashvalues
+                has_sig[row] = True
+            row += 1
+    return exact_hashes, hashvalues, has_sig
