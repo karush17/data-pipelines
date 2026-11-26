@@ -47,10 +47,10 @@ python dedup.py
 3. Tokenize and pack sequences.
 
 ```
-python tokenize.py
+python tokenize_pack.py
 ```
 
-4. Test functionality each stage.
+4. Test functionality of all stages.
 
 ```
 python -m pytest test.py
