@@ -7,6 +7,9 @@ data_dir: data
 raw_dir: raw
 ingest_dir: ingest
 manifest_dir: manifest
+n_gram: 3
+threshold: 0.8
+num_perm: 128
 download_workers: 6
 parse_workers: 2
 max_retries: 6
