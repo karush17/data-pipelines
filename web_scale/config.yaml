@@ -1,6 +1,6 @@
 crawl_id: CC-MAIN-2026-47
 base_url: https://data.commoncrawl.org/
-num_shards: 2
+num_shards: 20
 seed: 1234
 
 data_dir: data
