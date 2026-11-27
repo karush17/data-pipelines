@@ -50,7 +50,7 @@ def pack_shard(src: Path, out: Path, seq_len: int) -> dict:
         "out_sha256": sha256_file(out)
     }
 
-def run(cfg: Config) -> dict:
+def run_pack(cfg: Config) -> dict:
     src_dir = cfg.data / "pii" / cfg.crawl_id
     out_dir = cfg.data / "tokens" / cfg.crawl_id
     todo = sorted(p.name for p in src_dir.glob("*.parquet"))
@@ -74,5 +74,5 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="config.yaml")
     a = ap.parse_args()
-    run(Config.load(a.config))
+    run_pack(Config.load(a.config))
 

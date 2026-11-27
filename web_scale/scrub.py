@@ -52,7 +52,7 @@ def scrub_shard(src: Path, rows: list[int], out: Path, text_key: str = "text") -
         "out_sha256": sha256_file(out)
     }
 
-def run(cfg: Config) -> None:
+def run_scrub(cfg: Config) -> None:
     ingest_dir = cfg.data / cfg.ingest_dir / cfg.crawl_id
     out_dir = cfg.data / "pii" / cfg.crawl_id
     keep: dict[str, list[int]] = defaultdict(list)
@@ -78,5 +78,5 @@ if __name__ == "__main__":
     ap.add_argument("--config", default = "config.yaml")
     a = ap.parse_args()
     cfg = Config.load(a.config)
-    run(cfg)
+    run_scrub(cfg)
 

@@ -12,7 +12,7 @@ from parse import parse_shard, cleanup
 from shards import select_shards, shard_id_from_path
 from utils import Config, mkdir
 
-def run(cfg: Config) -> int:
+def run_ingest(cfg: Config) -> int:
     manifest = Manifest(cfg)
     paths = select_shards(cfg)
     ids = {shard_id_from_path(p): p for p in paths}
@@ -85,7 +85,7 @@ if __name__ == "__main__":
     ap.add_argument("--config", default = "config.yaml")
     a = ap.parse_args()
     cfg = Config.load(a.config)
-    run(cfg)
+    run_ingest(cfg)
 
 
 
