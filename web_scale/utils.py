@@ -25,6 +25,8 @@ class Config:
     manifest_dir: str
     raw_dir: str
     ingest_dir: str
+    tokenizer: str
+    seq_len: int
     download_workers: int
     parse_workers: int
     max_retries: int
