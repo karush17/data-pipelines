@@ -57,3 +57,9 @@ python tokenize_pack.py --config=config.yaml
 ```
 
 
+Run the combined pipeline.
+
+```
+python runner.py --config=config.yaml
+```
+

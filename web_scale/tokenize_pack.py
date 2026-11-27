@@ -40,7 +40,7 @@ def pack_shard(src: Path, out: Path, seq_len: int) -> dict:
     seqs = stream[: n_seq * seq_len].reshape(n_seq, seq_len)
 
     mkdir(out.parent)
-    np.save(seqs, out)
+    np.save(out, seqs)
     return {
         "n_docs": n_docs,
         "n_tokens": int(len(stream)),
