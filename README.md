@@ -4,7 +4,7 @@ This repositroy is a collection of data pipelines implemented from scratch. Pipe
 
 ## Usage
 
-Each directory consists of a data pipeline. Pipeline description is included in `README.md`. Datasets are downloaded and processed in the `data` directory. Test cases are included in the `test.py` file. `writeup.md` includes system design, documentation and explanation of choices.
+Each directory consists of a data pipeline. Pipeline description is included in `README.md`. Datasets are downloaded and processed in the `data` directory. `writeup.md` includes system design, documentation and explanation of choices.
 
 Run the pipeline on fixed data. Each pipeline has several isolated stages, main entry point is `runner.py`. Refer to each pipeline's `README.md` for instructions.
 
@@ -18,11 +18,6 @@ Throughput profiling is carried out using `py-spy`. Each component may be profil
 sudo py-spy record -o record_runner.svg -- python runner.py
 ```
 
-Run tests for each component.
-
-```
-python -m pytest test.py
-```
 
 ## Pipelines
 

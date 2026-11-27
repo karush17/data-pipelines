@@ -41,18 +41,19 @@ python ingest.py --config=config.yaml
 2. Deduplicate data using exact and MinHash deduplication.
 
 ```
-python dedup.py
+python dedup.py --config=config.yaml
+```
+
+3. Scrub and redact.
+
+```
+python scrub.py --config=config.yaml
 ```
 
 3. Tokenize and pack sequences.
 
 ```
-python tokenize_pack.py
+python tokenize_pack.py --config=config.yaml
 ```
 
-4. Test functionality of all stages.
-
-```
-python -m pytest test.py
-```
 
