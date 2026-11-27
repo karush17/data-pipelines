@@ -42,19 +42,17 @@ def scrub_shard(src: Path, rows: list[int], out: Path, text_key: str = "text") -
         for k, v in c.items():
             totals[k] += v
         n_docs_with_pii += any(c.values())
-        table = table.set_column(table.schema.get_field_index(text_key), text_key, pa.array(texts, pa.string()))
-        mkdir(out.parent)
-        tmp = out.with_name(f"{out.name}.tmp")
-        pq.write_table(table, tmp, compression = "zstd")
-        os.replace(out, tmp)
-        return {
-            "n_docs": table.num_rows,
-            "n_docs_with_pii": n_docs_with_pii,
-            "redactions": dict(sorted(totals.items())),
-            "out_sha256": sha256_file(out)
-        }
+    table = table.set_column(table.schema.get_field_index(text_key), text_key, pa.array(texts, pa.string()))
+    mkdir(out.parent)
+    pq.write_table(table, out, compression = "zstd")
+    return {
+        "n_docs": table.num_rows,
+        "n_docs_with_pii": n_docs_with_pii,
+        "redactions": dict(sorted(totals.items())),
+        "out_sha256": sha256_file(out)
+    }
 
-def run(cfg: Config) -> dict:
+def run(cfg: Config) -> None:
     ingest_dir = cfg.data / cfg.ingest_dir / cfg.crawl_id
     out_dir = cfg.data / "pii" / cfg.crawl_id
     keep: dict[str, list[int]] = defaultdict(list)
