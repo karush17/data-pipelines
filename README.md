@@ -2,6 +2,8 @@
 
 This repositroy is a collection of data pipelines implemented from scratch. Pipelines include a mix of design decisions and patterns. Implementations are kept faithful to production-level aspects. Each pipeline is accompanied by a writeup.
 
+Note - AI Assistance was used for projects.
+
 ## Usage
 
 Each directory consists of a data pipeline. Pipeline description is included in `README.md`. Datasets are downloaded and processed in the `data` directory. `writeup.md` includes system design, documentation and explanation of choices.
