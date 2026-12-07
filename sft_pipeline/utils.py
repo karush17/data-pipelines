@@ -11,7 +11,7 @@ class Conversation:
     model: str
     language: str
     redacted: bool
-    conversation: List[Dict[str]]
+    conversation: List[Dict[str, str]]
 
     @property
     def turns(self):
@@ -34,33 +34,40 @@ class Conversation:
 class Config:
     shards: int
     seed: int
-    data_dir: str
-    ingest_dir: str
-    clean_dir: str
-    split_dir: str
-    manifest_dir: str
+    data_dir: Path
+    ingest_dir: Path
+    clean_dir: Path
+    split_dir: Path
+    manifest_dir: Path
     seq_len: int
     download_workers: int
     parse_workers: int
 
 
     @classmethod
-    def load(cls, path: str | Path) -> Config:
+    def load(cls, path: str | Path) -> "Config":
         raw = yaml.safe_load(Path(path).read_text())
         known = {f.name for f in fields(cls)}
         unknown = set(raw) - known
         if unknown:
             raise ValueError(f"unknown config keys: {sorted(unknown)}")
+
+        for f in fields(cls):
+            if f.type is Path and f.name in raw:
+                p = Path(raw[f.name])
+                p.mkdir(parents=True, exist_ok=True)
+                raw[f.name] = p
+
         return cls(**raw)
 
 
 def save_json(path: Path, data: dict):
     with open(path, "w") as f:
-        json.dump(f, data)
+        json.dump(data, f)
 
 def load_json(path: Path):
     with open(path, "r") as f:
-        return json.load(path)
+        return json.load(f)
 
 def mkdir(path: Path | str):
     path = Path(path)

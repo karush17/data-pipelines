@@ -1,4 +1,4 @@
-import json
+import datetime
 import logging
 import argparse
 import pyarrow as pa
@@ -7,15 +7,24 @@ import pyarrow.parquet as pq
 from typing import List, Dict
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
-from utils import Conversation, Config, save_json, load_json, mkdir
+from utils import Conversation, Config, save_json, load_json
 
 
-def normalize_shard(cfg: Config, shard_id: str, last_idx: int, src: Path) -> List[Dict]:
+COLUMNS = ["model", "language", "redacted", "conversation"]
+
+def normalize_shard(ingest_dir: Path, manifest_dir: Path, src: Path, shard_id: str) -> List[Dict]:
     pf = pq.ParquetFile(src)
     shard_data = []
-    manifest = {}
-    manifest_dir = cfg.manifest_dir.resolve() / f"{shard_id}_manifest.json"
-    out_dir = cfg.ingest_dir.resolve() / f"{shard_id}.json"
+    manifest = {"stage": "ingestion", "last_idx": 0}
+    manifest_dir = manifest_dir / f"{shard_id}_manifest.json"
+    last_idx = 0
+    if manifest_dir.is_file():
+        manifest = load_json(manifest_dir)
+        if manifest["stage"] != "ingestion":
+            raise RuntimeError(f"incorrect stage {manifest["stage"]} in manifest.")
+        last_idx = manifest["last_idx"]
+    timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    out_dir = ingest_dir / f"{shard_id}_{timestamp}.json"
     current_start = 0
     for rg in range(pf.num_row_groups):
         rg_rows = pf.metadata.row_group(rg).num_rows
@@ -25,19 +34,19 @@ def normalize_shard(cfg: Config, shard_id: str, last_idx: int, src: Path) -> Lis
             current_start = rg_end
             continue
 
-        table = pf.read_row_group(rg)
+        table = pf.read_row_group(rg, columns = COLUMNS)
         if current_start < last_idx:
-            table = table.slice(offset = last_idx - current_start).to_pylist()
+            table = table.slice(offset = last_idx - current_start)
 
-        for _, sample in enumerate(table):
+        for _, sample in enumerate(table.to_pylist()):
             conversation = Conversation(**sample)
-            conversation.comput_turns()
+            conversation.compute_turns()
             shard_data.append(conversation.get_dict())
 
         current_start = rg_end
         manifest["last_idx"] = current_start
-        save_json(manifest, manifest_dir)
-        save_json(shard_data, out_dir)
+        save_json(manifest_dir, manifest)
+        save_json(out_dir, shard_data)
 
     return {
         "sid": shard_id,
@@ -47,19 +56,17 @@ def normalize_shard(cfg: Config, shard_id: str, last_idx: int, src: Path) -> Lis
 
 
 def run_ingest(cfg: Config) -> None:
-    mkdir(cfg.ingest_dir)
-    mkdir(cfg.manifest_dir)
-    src_dir = cfg.data_dir.resolve() / "data"
-    files = [p for p in src_dir.iter_dir() if p.is_file()]
+    src_dir = cfg.data_dir.resolve()
+    files = [p for p in src_dir.iterdir() if p.is_file()]
     shards = [p.name for p in files]
-    last_idxs = [load_json(cfg.manifest_dir.resolve() / f"{sid}_manifest.json")["last_idx"] for sid in shards]
 
     logging.info(f"{len(shards)} shards to be done")
     with ProcessPoolExecutor(cfg.parse_workers) as ex:
-        for sid, last_idx, res in zip(shards, last_idxs, ex.map(normalize_shard, cfg,
-                                                                [s for s in shards],
-                                                                [idx for idx in last_idxs],
-                                                                [src_dir / f for f in files])):
+        for sid, res in zip(shards, ex.map(normalize_shard,
+                                                        [cfg.ingest_dir] * len(shards),
+                                                        [cfg.manifest_dir] * len(shards),
+                                                        files,
+                                                        [s for s in shards])):
             logging.info(f"sid: {sid}, processed rows: {res["processed"]}, cached: {res["cached"]}")
 
 if __name__ == "__main__":

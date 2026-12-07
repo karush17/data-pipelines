@@ -1,11 +1,11 @@
-shards: 6
+shards: 4
 seed: 1234
 
-data_dir: data
-ingest_dir: ingest
-clean_dir: clean
-split_dir: split
-manifest_dir: manifest
+data_dir: data/data
+ingest_dir: data/ingest
+clean_dir: data/clean
+split_dir: data/split
+manifest_dir: data/manifest
 seq_len: 1024
-download_workers: 6
-parse_workers: 2
+download_workers: 4
+parse_workers: 4
