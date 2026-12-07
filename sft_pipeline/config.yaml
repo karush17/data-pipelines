@@ -1,4 +1,4 @@
-batch_size: 100
+shards: 6
 seed: 1234
 
 data_dir: data
