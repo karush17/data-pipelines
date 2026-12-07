@@ -1,0 +1,11 @@
+batch_size: 100
+seed: 1234
+
+data_dir: data
+ingest_dir: ingest
+clean_dir: clean
+split_dir: split
+manifest_dir: manifest
+seq_len: 1024
+download_workers: 6
+parse_workers: 2
