@@ -61,3 +61,7 @@ def save_json(path: Path, data: dict):
 def load_json(path: Path):
     with open(path, "r") as f:
         return json.load(path)
+
+def mkdir(path: Path | str):
+    path = Path(path)
+    path.mkdir(parents = True, exist_ok = True)

@@ -7,7 +7,7 @@ import pyarrow.parquet as pq
 from typing import List, Dict
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
-from utils import Conversation, Config, save_json, load_json
+from utils import Conversation, Config, save_json, load_json, mkdir
 
 
 def normalize_shard(cfg: Config, shard_id: str, last_idx: int, src: Path) -> List[Dict]:
@@ -29,7 +29,7 @@ def normalize_shard(cfg: Config, shard_id: str, last_idx: int, src: Path) -> Lis
         if current_start < last_idx:
             table = table.slice(offset = last_idx - current_start).to_pylist()
 
-        for i, sample in enumerate(table):
+        for _, sample in enumerate(table):
             conversation = Conversation(**sample)
             conversation.comput_turns()
             shard_data.append(conversation.get_dict())
@@ -47,6 +47,8 @@ def normalize_shard(cfg: Config, shard_id: str, last_idx: int, src: Path) -> Lis
 
 
 def run_ingest(cfg: Config) -> None:
+    mkdir(cfg.ingest_dir)
+    mkdir(cfg.manifest_dir)
     src_dir = cfg.data_dir.resolve() / "data"
     files = [p for p in src_dir.iter_dir() if p.is_file()]
     shards = [p.name for p in files]
