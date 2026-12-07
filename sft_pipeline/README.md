@@ -29,4 +29,30 @@ Day 3: LLM-judge scoring with filtering.
 Day 4: Chat templating, loss masks, dataset split and versioning.
 Day 5: Writeup.
 
+## Usage
 
+Normalized schema is present in `utils.py` and can be validated via `ingest.py`.
+
+1. Clean data and preprocess data.
+
+```
+python preprocess.py --config=config.yaml
+```
+
+2. Rate conversations with LLM as a judge.
+
+```
+python rate_conversations.py --config=config.yaml
+```
+
+3. Format, create masks and split.
+
+```
+python format_and_split.py
+```
+
+4. Run the combined pipeline.
+
+```
+python runner.py --config=config.yaml
+```
