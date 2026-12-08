@@ -89,6 +89,10 @@ def scrub_incomplete(batch: list[dict]) -> tuple[list[dict], dict]:
     kept = [row for row in batch if is_complete(row["conversation"])]
     return kept, {"incomplete": len(batch) - len(kept)}
 
+def filter_language(batch: list[dict]) -> tuple[list[dict], dict]:
+    kept = [row for row in batch if row["language"] == 'English']
+    return kept, {"incorrect_language": len(batch) - len(kept)}
+
 def normalize_shard(clean_dir: Path, manifest_dir: Path, src: Path, shard_id: str) -> Dict:
     pf = pq.ParquetFile(src)
     out_schema = pa.schema([pf.schema_arrow.field(c) for c in COLUMNS])
@@ -114,7 +118,7 @@ def normalize_shard(clean_dir: Path, manifest_dir: Path, src: Path, shard_id: st
     for rg in range(start_rg, pf.num_row_groups):
         rows = pf.read_row_group(rg, columns=COLUMNS).to_pylist()
         processed += len(rows)
-        for fn in (redact_batch, drop_incorrect_order, scrub_incomplete):
+        for fn in (filter_language, drop_incorrect_order, scrub_incomplete, redact_batch):
             rows, counts = fn(rows)
             update_dict(stats, counts)
         kept += len(rows)
@@ -137,6 +141,7 @@ def normalize_shard(clean_dir: Path, manifest_dir: Path, src: Path, shard_id: st
         "pii_scrubs": sum(stats.get(k, 0) for k in ("email", "ip", "phone")),
         "incorrect_order": stats.get("order", 0),
         "incomplete": stats.get("incomplete", 0),
+        "incorrect_language": stats.get("incorrect_language", 0)
     }
 
 
@@ -155,9 +160,9 @@ def run_clean(cfg: Config) -> None:
             except Exception:
                 logging.exception("shard %s failed", sid)
                 continue
-            logging.info("sid=%s processed=%d cached=%d kept=%d pii=%d order=%d incomplete=%d",
+            logging.info("sid=%s processed=%d cached=%d kept=%d pii=%d order=%d incomplete=%d incorrect_language=%d",
                          sid, r["processed"], r["cached"], r["kept"],
-                         r["pii_scrubs"], r["incorrect_order"], r["incomplete"])
+                         r["pii_scrubs"], r["incorrect_order"], r["incomplete"], r["incorrect_language"])
 
 
 if __name__ == "__main__":
