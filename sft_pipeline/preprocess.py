@@ -20,6 +20,8 @@ NANP = r"(?:\+?1[\s.-])?(?:\(\d{3}\)\s?|\d{3}[\s.-])\d{3}[\s.-]\d{4}"
 INTL = r"\+\d{1,3}(?:[\s.-]?\(?\d{1,4}\)?){2,5}"
 PHONE = re.compile(rf"(?<![\w+]){'(?:' + NANP + '|' + INTL + ')'}(?![\w])")
 TOKENS = {"email": "<EMAIL>", "ip": "<IP>", "phone": "<PHONE>"}
+ERROR_MARKERS = ("NETWORK ERROR DUE TO HIGH TRAFFIC", "(error_code:")
+_TERMINAL = tuple('.!?…"\')]}>*`:;' + '。！？」』）')
 
 def update_dict(old_dict, new_dict):
     for k, v in new_dict.items():
@@ -48,14 +50,44 @@ def redact_batch(batch: list[dict]) -> tuple[list[dict], dict]:
                 update_dict(counts, new_counts)
     return batch, counts
 
+def _role(turn: dict) -> str:
+    return (turn.get("role") or "").strip().lower()
 
+def is_correct_order(conversation: list[dict]) -> bool:
+    if not conversation:
+        return False
+    roles = [_role(t) for t in conversation]
+    if len(roles) % 2:
+        return False
+    return all(r == ("user" if i % 2 == 0 else "assistant") for i, r in enumerate(roles))
 
 def drop_incorrect_order(batch: list[dict]) -> tuple[list[dict], dict]:
     kept = [row for row in batch if is_correct_order(row.get("conversation"))]
     return kept, {"incorrect_order": len(batch) - len(kept)}
 
-def scrub_incomplete(batch: list[dict]) -> list[dict]:
-    pass
+def asst_text_ok(text: str) -> bool:
+    if not isinstance(text, str):
+        return False
+    text = text.strip()
+    if not text:
+        return False
+    if any(m in text for m in ERROR_MARKERS):
+        return False
+    if text.count("```") % 2:
+        return False
+    return True
+
+def is_complete(conversation: list[dict]) -> bool:
+    asst = [t for t in conversation if _role(t) == "assistant"]
+    if not asst or not all(asst_text_ok(t.get("content")) for t in asst):
+        return False
+    if not asst[-1]["content"].rstrip().endswith(_TERMINAL):
+        return False
+    return True
+
+def scrub_incomplete(batch: list[dict]) -> tuple[list[dict], dict]:
+    kept = [row for row in batch if is_complete(row["conversation"])]
+    return kept, {"incomplete": len(batch) - len(kept)}
 
 def normalize_shard(clean_dir: Path, manifest_dir: Path, src: Path, shard_id: str) -> Dict:
     pf = pq.ParquetFile(src)
