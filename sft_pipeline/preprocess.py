@@ -140,7 +140,7 @@ def normalize_shard(clean_dir: Path, manifest_dir: Path, src: Path, shard_id: st
     }
 
 
-def run_ingest(cfg: Config) -> None:
+def run_clean(cfg: Config) -> None:
     files = sorted(cfg.data_dir.resolve().glob("*.parquet"))
     cfg.manifest_dir.mkdir(parents=True, exist_ok=True)
     logging.info("%d shards to process", len(files))
@@ -158,3 +158,17 @@ def run_ingest(cfg: Config) -> None:
             logging.info("sid=%s processed=%d cached=%d kept=%d pii=%d order=%d incomplete=%d",
                          sid, r["processed"], r["cached"], r["kept"],
                          r["pii_scrubs"], r["incorrect_order"], r["incomplete"])
+
+
+if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
+        force=True
+    )   
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default = "config.yaml")
+    a = ap.parse_args()
+    cfg = Config.load(a.config)
+    run_clean(cfg)
+
