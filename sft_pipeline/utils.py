@@ -36,6 +36,7 @@ class Config:
     seed: int
     data_dir: Path
     ingest_dir: Path
+    rate_dir: Path
     clean_dir: Path
     split_dir: Path
     manifest_dir: Path

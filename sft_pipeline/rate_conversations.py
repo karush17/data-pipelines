@@ -2,7 +2,6 @@ import asyncio
 import httpx
 import json
 import os
-import random
 import logging
 import argparse
 import pyarrow as pa
@@ -73,7 +72,7 @@ async def judge_one(client: httpx.AsyncClient, sem: asyncio.Semaphore, conv: lis
     async with sem:
         for attempt in range(6):
             try:
-                y = await client.post(OPENROUTER_URL, json = body)
+                r = await client.post(OPENROUTER_URL, json = body)
             except httpx.TransportError:
                 r = None
             if r is not None and r.status_code == 200:
@@ -106,6 +105,9 @@ async def score_shard(shard_path: Path, cache_path: Path, concurrency: int = 32)
                 f.flush()
                 os.fsync(f.fileno())
 
+def run_score_shard(shard_path: Path, cache_path: Path, concurrency = 32):
+    asyncio.run(score_shard(shard_path, cache_path, concurrency = concurrency))
+
 def attach_scores(shard_path: Path, cache_path: Path, out_path: Path) -> None:
     scores = load_cache(cache_path)
     pf = pq.ParquetFile(shard_path)
@@ -113,7 +115,7 @@ def attach_scores(shard_path: Path, cache_path: Path, out_path: Path) -> None:
         pf.schema_arrow.append(pa.field('helpfulness_score', pa.int8(), nullable = True))
         .append(pa.field('harmlessness_score', pa.int8(), nullable = True))
     )
-    tmp = out_path / ".tmp"
+    tmp = out_path.with_suffix(".tmp")
     with pq.ParquetWriter(tmp, out_schema, compression = "zstd") as w:
         for b in pf.iter_batches(batch_size = 64_000):
             ids = b.column("conversation_id").to_pylist()
@@ -125,13 +127,13 @@ def attach_scores(shard_path: Path, cache_path: Path, out_path: Path) -> None:
 
 def run_scoring(cfg: Config) -> None:
     shard_paths = list(cfg.clean_dir.iterdir())
-    shards = [p.stem for p in shard_paths]
-    cache_paths = [cfg.manifest_dir / sid / ".jsonl" for sid in shards]
-    out_paths = [cfg.rate_dir / sid  / ".parquet" for sid in shards]
+    shards = [p.name for p in shard_paths]
+    cache_paths = [cfg.manifest_dir / f"{sid}.jsonl" for sid in shards]
+    out_paths = [cfg.rate_dir / f"{sid}.parquet" for sid in shards]
     logging.info(f"{len(shards)} shards to process")
 
-    with ThreadPoolExecutor(cfg.parse_workers) as tp, ProcessPoolExecutor as pp:
-        futs = {tp.submit(score_shard, shard_path, cache_path): (sid, (shard_path, cache_path, out_path), "rating") \
+    with ThreadPoolExecutor(cfg.parse_workers) as tp, ProcessPoolExecutor(cfg.parse_workers) as pp:
+        futs = {tp.submit(run_score_shard, shard_path, cache_path): (sid, (shard_path, cache_path, out_path), "rating") \
                 for sid, shard_path, cache_path, out_path in zip(shards, shard_paths, cache_paths, out_paths)}
         while futs:
             done, _ = wait(futs, return_when = FIRST_COMPLETED)
@@ -140,7 +142,7 @@ def run_scoring(cfg: Config) -> None:
                 if kind == "rating":
                     logging.info(f"rated shard {sid}, sendding for attachement.")
                     attach_p = pp.submit(attach_scores, shard_path, cache_path, out_path)
-                    futs[attach_p: (sid, (None, None, None), "attaching")]
+                    futs[attach_p] = (sid, (None, None, None), "attaching")
                     logging.info(f"shard {sid} sent for attachement.")
                 else:
                     logging.info(f"shard {sid} completed attachement.")
@@ -158,5 +160,5 @@ if __name__ == "__main__":
     ap.add_argument("--config", default = "config.yaml")
     a = ap.parse_args()
     cfg = Config.load(a.config)
-    run_clean(cfg)
+    run_scoring(cfg)
 
