@@ -1,6 +1,7 @@
 
 import json
 import yaml
+import requests
 
 from pathlib import Path
 from typing import List, Dict
