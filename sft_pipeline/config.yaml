@@ -4,8 +4,8 @@ seed: 1234
 data_dir: data/data
 ingest_dir: data/ingest
 clean_dir: data/clean
+rate_dir: data/rate
 split_dir: data/split
 manifest_dir: data/manifest
 seq_len: 1024
-download_workers: 4
 parse_workers: 4

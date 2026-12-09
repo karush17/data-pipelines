@@ -9,11 +9,11 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from typing import List, Dict
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor, wait, FIRST_COMPLETED
 from pathlib import Path
-from utils import Config, save_json, load_json, render
+from utils import Config, render
 
-BATCH_SIZE = 512
+BATCH_SIZE = 100
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 JUDGE_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 PROMPT_VERSION = "v1"
@@ -123,76 +123,29 @@ def attach_scores(shard_path: Path, cache_path: Path, out_path: Path) -> None:
     tmp.replace(out_path)
 
 
-def normalize_shard(clean_dir: Path, manifest_dir: Path, src: Path, shard_id: str) -> Dict:
-    pf = pq.ParquetFile(src)
-    out_schema = pa.schema([pf.schema_arrow.field(c) for c in COLUMNS])
+def run_scoring(cfg: Config) -> None:
+    shard_paths = list(cfg.clean_dir.iterdir())
+    shards = [p.stem for p in shard_paths]
+    cache_paths = [cfg.manifest_dir / sid / ".jsonl" for sid in shards]
+    out_paths = [cfg.rate_dir / sid  / ".parquet" for sid in shards]
+    logging.info(f"{len(shards)} shards to process")
 
-    manifest_path = manifest_dir / f"{shard_id}_manifest.json"
-    manifest = {"stage": "preprocessing", "next_rg": 0}
-    if manifest_path.is_file():
-        manifest = load_json(manifest_path)
-        if manifest["stage"] == "done":
-            return {"sid": shard_id, "processed": 0, "cached": pf.metadata.num_rows,
-                    "kept": 0, "pii_scrubs": 0, "incorrect_order": 0, "incomplete": 0}
-        if manifest["stage"] != "preprocessing":
-            raise RuntimeError(f"incorrect stage {manifest['stage']} in manifest")
+    with ThreadPoolExecutor(cfg.parse_workers) as tp, ProcessPoolExecutor as pp:
+        futs = {tp.submit(score_shard, shard_path, cache_path): (sid, (shard_path, cache_path, out_path), "rating") \
+                for sid, shard_path, cache_path, out_path in zip(shards, shard_paths, cache_paths, out_paths)}
+        while futs:
+            done, _ = wait(futs, return_when = FIRST_COMPLETED)
+            for fut in done:
+                sid, (shard_path, cache_path, out_path), kind = futs.pop(fut)
+                if kind == "rating":
+                    logging.info(f"rated shard {sid}, sendding for attachement.")
+                    attach_p = pp.submit(attach_scores, shard_path, cache_path, out_path)
+                    futs[attach_p: (sid, (None, None, None), "attaching")]
+                    logging.info(f"shard {sid} sent for attachement.")
+                else:
+                    logging.info(f"shard {sid} completed attachement.")
 
-    out_dir = clean_dir / shard_id
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    start_rg = manifest["next_rg"]
-    cached = sum(pf.metadata.row_group(i).num_rows for i in range(start_rg))
-    stats: Dict[str, int] = {}
-    processed = kept = 0
-
-    for rg in range(start_rg, pf.num_row_groups):
-        rows = pf.read_row_group(rg, columns=COLUMNS).to_pylist()
-        processed += len(rows)
-        for fn in (filter_language, drop_incorrect_order, scrub_incomplete, redact_batch):
-            rows, counts = fn(rows)
-            update_dict(stats, counts)
-        kept += len(rows)
-
-        final = out_dir / f"part-{rg:05d}.parquet"
-        tmp = out_dir / f".part-{rg:05d}.parquet.tmp"
-        pq.write_table(pa.Table.from_pylist(rows, schema=out_schema), tmp, compression="zstd")
-        tmp.replace(final)
-        manifest["next_rg"] = rg + 1
-        save_json(manifest_path, manifest)
-
-    manifest["stage"] = "done"
-    save_json(manifest_path, manifest)
-
-    return {
-        "sid": shard_id,
-        "processed": processed,
-        "cached": cached,
-        "kept": kept,
-        "pii_scrubs": sum(stats.get(k, 0) for k in ("email", "ip", "phone")),
-        "incorrect_order": stats.get("order", 0),
-        "incomplete": stats.get("incomplete", 0),
-        "incorrect_language": stats.get("incorrect_language", 0)
-    }
-
-
-def run_clean(cfg: Config) -> None:
-    files = sorted(cfg.data_dir.resolve().glob("*.parquet"))
-    cfg.manifest_dir.mkdir(parents=True, exist_ok=True)
-    logging.info("%d shards to process", len(files))
-
-    with ProcessPoolExecutor(cfg.parse_workers) as ex:
-        futs = {ex.submit(normalize_shard, cfg.clean_dir, cfg.manifest_dir, p, p.stem): p.stem
-                for p in files}
-        for fut in as_completed(futs):
-            sid = futs[fut]
-            try:
-                r = fut.result()
-            except Exception:
-                logging.exception("shard %s failed", sid)
-                continue
-            logging.info("sid=%s processed=%d cached=%d kept=%d pii=%d order=%d incomplete=%d incorrect_language=%d",
-                         sid, r["processed"], r["cached"], r["kept"],
-                         r["pii_scrubs"], r["incorrect_order"], r["incomplete"], r["incorrect_language"])
+        return 0
 
 
 if __name__ == "__main__":
