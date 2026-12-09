@@ -50,9 +50,3 @@ python rate_conversations.py --config=config.yaml
 ```
 python format_and_split.py
 ```
-
-4. Run the combined pipeline.
-
-```
-python runner.py --config=config.yaml
-```

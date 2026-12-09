@@ -24,29 +24,26 @@ def pad_and_truncate(input: torch.Tensor, pad_token: int, max_len: int):
 
 def assistant_loss_mask(input_ids, im_start_id, im_end_id, assistant_id):
     B, S = input_ids.shape
-    mask = torch.zeros_like(input_ids, dtype=torch.bool)
+    is_start = input_ids == im_start_id
+    is_end   = input_ids == im_end_id
 
-    for b in range(B):
-        inside_assistant = False
+    # <|im_start|> immediately followed by the assistant role token opens a span
+    next_is_asst = torch.zeros_like(is_start)
+    next_is_asst[:, :-1] = input_ids[:, 1:] == assistant_id
+    opens = is_start & next_is_asst
 
-        for i in range(S):
-            token = input_ids[b, i].item()
+    # Any im_start/im_end sets the state; everything else inherits it
+    is_event = is_start | is_end
 
-            if token == im_start_id:
-                inside_assistant = False
+    # Index of the most recent event at or before each position (-1 if none)
+    pos  = torch.arange(S, device=input_ids.device).expand(B, S)
+    last = torch.where(is_event, pos, torch.full_like(pos, -1)).cummax(dim=1).values
 
-                if i + 1 < S and input_ids[b, i + 1].item() == assistant_id:
-                    inside_assistant = True
-                continue
+    # Inside an assistant span if the most recent event was an opener
+    inside = opens.gather(1, last.clamp(min=0)) & (last >= 0)
 
-            if token == im_end_id:
-                inside_assistant = False
-                continue
-
-            if inside_assistant:
-                mask[b, i] = True
-
-    return mask.to(torch.bool)
+    # The im_start / im_end tokens themselves are never trained on
+    return inside & ~is_event
 
 def tokenize_shard(shard_path: Path, out_path: Path, sid: str, max_len: int, model_name: str):
     tokenizer = AutoTokenizer.from_pretrained(model_name)
@@ -67,7 +64,7 @@ def tokenize_shard(shard_path: Path, out_path: Path, sid: str, max_len: int, mod
             )
             input_ids, padding = pad_and_truncate(input_ids, tokenizer.pad_token_id, max_len)
             loss_mask = assistant_loss_mask(input_ids, im_start_token, im_end_token, asst_token)
-            torch.save({"input_labels": input_ids, "mask": padding and loss_mask}, tmp)
+            torch.save({"input_labels": input_ids, "mask": padding & loss_mask}, tmp)
             tmp.replace(write_path)
 
 
