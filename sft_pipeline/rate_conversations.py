@@ -5,6 +5,7 @@ import os
 import logging
 import argparse
 import pyarrow as pa
+import pyarrow.dataset as ds
 import pyarrow.parquet as pq
 
 from typing import List, Dict
@@ -12,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor, wait, FI
 from pathlib import Path
 from utils import Config, render
 
-BATCH_SIZE = 100
+BATCH_SIZE = 2400
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 JUDGE_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 PROMPT_VERSION = "v1"
@@ -55,10 +56,8 @@ def load_cache(cache_path: Path):
                     pass
     return out
 
-def update_dict(old_dict, new_dict):
-    for k, v in new_dict.items():
-        old_dict[k] = old_dict.get(k, 0) + v
-    return old_dict
+def list_shard_files(shard_path: Path) -> list[Path]:
+    return sorted(shard_path.glob("*.parquet"))
 
 async def judge_one(client: httpx.AsyncClient, sem: asyncio.Semaphore, conv: list[dict]) -> dict | None:
     body = {
@@ -90,13 +89,13 @@ async def judge_one(client: httpx.AsyncClient, sem: asyncio.Semaphore, conv: lis
 
 async def score_shard(shard_path: Path, cache_path: Path, concurrency: int = 32) -> None:
     done = load_cache(cache_path)
-    pf = pq.ParquetFile(shard_path)
+    dataset = ds.dataset(list_shard_files(shard_path), format = "parquet")
     sem = asyncio.Semaphore(concurrency)
     headers = {"Authorization": f"Bearer {os.environ["OPENROUTER_API_KEY"]}"}
 
     async with httpx.AsyncClient(headers = headers, timeout = 32) as client:
         with cache_path.open("a") as f:
-            for batch in pf.iter_batches(batch_size = BATCH_SIZE, columns = ["conversation_id", "conversation"]):
+            for batch in dataset.to_batches(batch_size = BATCH_SIZE, columns = ["conversation_id", "conversation"]):
                 todo = [r for r in batch.to_pylist() if r["conversation_id"] not in done]
                 results = await asyncio.gather(*(judge_one(client, sem, r["conversation"])  for r in todo))
                 for row, res in zip(todo, results):
@@ -110,26 +109,28 @@ def run_score_shard(shard_path: Path, cache_path: Path, concurrency = 32):
 
 def attach_scores(shard_path: Path, cache_path: Path, out_path: Path) -> None:
     scores = load_cache(cache_path)
-    pf = pq.ParquetFile(shard_path)
-    out_schema = (
-        pf.schema_arrow.append(pa.field('helpfulness_score', pa.int8(), nullable = True))
-        .append(pa.field('harmlessness_score', pa.int8(), nullable = True))
-    )
-    tmp = out_path.with_suffix(".tmp")
-    with pq.ParquetWriter(tmp, out_schema, compression = "zstd") as w:
-        for b in pf.iter_batches(batch_size = 64_000):
-            ids = b.column("conversation_id").to_pylist()
-            h = pa.array([scores.get(i, {}).get('helpfulness') for i in ids], type = pa.int8())
-            s = pa.array([scores.get(i, {}).get('harmlessness') for i in ids], type = pa.int8())
-            w.write_batch(pa.RecordBatch.from_arrays(b.columns + [h, s], schema = out_schema))
-    tmp.replace(out_path)
+    for file_path in list_shard_files(shard_path):
+        write_path = out_path / file_path.name
+        tmp = write_path.with_suffix(".tmp")
+        pf = pq.ParquetFile(file_path)
+        out_schema = (
+            pf.schema_arrow.append(pa.field('helpfulness_score', pa.int8(), nullable = True))
+            .append(pa.field('harmlessness_score', pa.int8(), nullable = True))
+        )
+        with pq.ParquetWriter(tmp, out_schema, compression = "zstd") as w:
+            for b in pf.iter_batches(batch_size = BATCH_SIZE):
+                ids = b.column("conversation_id").to_pylist()
+                h = pa.array([scores.get(i, {}).get('helpfulness') for i in ids], type = pa.int8())
+                s = pa.array([scores.get(i, {}).get('harmlessness') for i in ids], type = pa.int8())
+                w.write_batch(pa.RecordBatch.from_arrays(b.columns + [h, s], schema = out_schema))
+        tmp.replace(write_path)
 
 
 def run_scoring(cfg: Config) -> None:
     shard_paths = list(cfg.clean_dir.iterdir())
     shards = [p.name for p in shard_paths]
     cache_paths = [cfg.manifest_dir / f"{sid}.jsonl" for sid in shards]
-    out_paths = [cfg.rate_dir / f"{sid}.parquet" for sid in shards]
+    out_paths = [cfg.rate_dir for _ in shards]
     logging.info(f"{len(shards)} shards to process")
 
     with ThreadPoolExecutor(cfg.parse_workers) as tp, ProcessPoolExecutor(cfg.parse_workers) as pp:
