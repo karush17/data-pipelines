@@ -26,7 +26,7 @@ OpenAssistant (oasst1) or LMSYS-Chat-1M as stand-in "logs". Inject synthetic noi
 Day 1: Log schema, ingestion.
 Day 2: Cleaning rules, PII scrubbing.
 Day 3: LLM-judge scoring with filtering.
-Day 4: Chat templating, loss masks, dataset split and versioning.
+Day 4: Chat templating, loss masks and dataset split.
 Day 5: Writeup.
 
 ## Usage

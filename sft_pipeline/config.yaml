@@ -1,11 +1,12 @@
 shards: 4
 seed: 1234
 
+model: "Qwen/Qwen2.5-7B-Instruct"
 data_dir: data/data
 ingest_dir: data/ingest
 clean_dir: data/clean
 rate_dir: data/rate
 split_dir: data/split
 manifest_dir: data/manifest
-seq_len: 1024
+seq_len: 2048
 parse_workers: 4

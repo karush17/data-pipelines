@@ -1,7 +1,6 @@
 
 import json
 import yaml
-import requests
 
 from pathlib import Path
 from typing import List, Dict
@@ -35,6 +34,7 @@ class Conversation:
 class Config:
     shards: int
     seed: int
+    model: str
     data_dir: Path
     ingest_dir: Path
     rate_dir: Path
@@ -76,4 +76,7 @@ def mkdir(path: Path | str):
 
 def render(conversation: list[dict]) -> str:
     return "\n\n".join([x["role"].upper() + ":" + x["content"] for x in conversation])
-    
+
+def list_shard_files(shard_path: Path) -> list[Path]:
+    return sorted(shard_path.glob("*.parquet"))
+

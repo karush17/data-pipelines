@@ -11,7 +11,7 @@ import pyarrow.parquet as pq
 from typing import List, Dict
 from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor, wait, FIRST_COMPLETED
 from pathlib import Path
-from utils import Config, render
+from utils import Config, render, list_shard_files
 
 BATCH_SIZE = 100
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -55,9 +55,6 @@ def load_cache(cache_path: Path):
                 except (json.JSONDecodeError, KeyError):
                     pass
     return out
-
-def list_shard_files(shard_path: Path) -> list[Path]:
-    return sorted(shard_path.glob("*.parquet"))
 
 async def judge_one(client: httpx.AsyncClient, sem: asyncio.Semaphore, conv: list[dict]) -> dict | None:
     body = {
