@@ -16,35 +16,58 @@ BATCH_SIZE = 100
 
 def pad_and_truncate(input: torch.Tensor, pad_token: int, max_len: int):
     _, s = input.shape
+    padding = torch.ones((max_len,))
     if s < max_len:
-        return F.pad(input, (0, max_len - s), mode = "constant", value = pad_token)
-    return input[:, :max_len]
+        padding[s:] = 0
+        return F.pad(input, (0, max_len - s), mode = "constant", value = pad_token), padding
+    return input[:, :max_len], padding.to(torch.bool)
 
-def get_loss_mask(input: torch.Tensor, user_token: int, asst_token: int):
-    pass
+def assistant_loss_mask(input_ids, im_start_id, im_end_id, assistant_id):
+    B, S = input_ids.shape
+    mask = torch.zeros_like(input_ids, dtype=torch.bool)
+
+    for b in range(B):
+        inside_assistant = False
+
+        for i in range(S):
+            token = input_ids[b, i].item()
+
+            if token == im_start_id:
+                inside_assistant = False
+
+                if i + 1 < S and input_ids[b, i + 1].item() == assistant_id:
+                    inside_assistant = True
+                continue
+
+            if token == im_end_id:
+                inside_assistant = False
+                continue
+
+            if inside_assistant:
+                mask[b, i] = True
+
+    return mask.to(torch.bool)
 
 def tokenize_shard(shard_path: Path, out_path: Path, sid: str, max_len: int, model_name: str):
     tokenizer = AutoTokenizer.from_pretrained(model_name)
+    im_start_token = tokenizer.convert_tokens_to_ids("<|im_start|>")
+    im_end_token = tokenizer.convert_tokens_to_ids("<|im_end|>")
+    asst_token = tokenizer.convert_tokens_to_ids("assistant")
     for file_path in list_shard_files(shard_path):
         write_path = out_path / f"{sid}_{file_path.stem}.pt"
         tmp = write_path.with_suffix(".tmp")
         pf = pq.ParquetFile(file_path)
         for b in pf.iter_batches(batch_size = BATCH_SIZE):
             messages = b.column("conversation").to_pylist()
-            tokenized_chat = tokenizer.apply_chat_template(
+            input_ids = tokenizer.apply_chat_template(
                 messages,
                 tokenize=True,
-                add_generation_prompt=True,
-                # return_assistant_tokens_mask=True,
-                return_dict = True,
                 padding = True,
                 return_tensors="pt",
             )
-            tokenized_chat["input_ids"] = pad_and_truncate(tokenized_chat["input_ids"], 
-                                                           tokenizer.pad_token_id, max_len)
-            print(tokenized_chat["input_ids"].shape)
-            # tokenized_chat = get_loss_mask(tokenized_chat, user_token, asst_token)
-            torch.save(tokenized_chat, tmp)
+            input_ids, padding = pad_and_truncate(input_ids, tokenizer.pad_token_id, max_len)
+            loss_mask = assistant_loss_mask(input_ids, im_start_token, im_end_token, asst_token)
+            torch.save({"input_labels": input_ids, "mask": padding and loss_mask}, tmp)
             tmp.replace(write_path)
 
 
