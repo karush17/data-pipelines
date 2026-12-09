@@ -1,5 +1,4 @@
 import re
-import datetime
 import logging
 import argparse
 import pyarrow as pa
@@ -11,7 +10,7 @@ from pathlib import Path
 from utils import Config, save_json, load_json
 
 
-COLUMNS = ["model", "language", "redacted", "conversation"]
+COLUMNS = ["conversation_id", "model", "language", "redacted", "conversation"]
 
 _FILE_EXT = r"(?:png|jpe?g|gif|svg|webp|ico|css|js)"     # name@2x.png is a retina image, not an email
 EMAIL = re.compile(rf"(?<![\w.+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?!{_FILE_EXT}\b)[A-Za-z]{{2,}}(?![\w-])")

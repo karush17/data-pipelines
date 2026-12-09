@@ -72,3 +72,7 @@ def load_json(path: Path):
 def mkdir(path: Path | str):
     path = Path(path)
     path.mkdir(parents = True, exist_ok = True)
+
+def render(conversation: list[dict]) -> str:
+    return "\n\n".join([x["role"].upper() + ":" + x["content"] for x in conversation])
+    
