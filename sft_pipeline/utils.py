@@ -41,7 +41,6 @@ class Config:
     split_dir: Path
     manifest_dir: Path
     seq_len: int
-    download_workers: int
     parse_workers: int
 
 
