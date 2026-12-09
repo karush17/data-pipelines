@@ -133,7 +133,7 @@ def run_scoring(cfg: Config) -> None:
     shard_paths = list(cfg.clean_dir.iterdir())
     shards = [p.name for p in shard_paths]
     cache_paths = [cfg.manifest_dir / f"{sid}.jsonl" for sid in shards]
-    out_paths = [cfg.rate_dir for _ in shards]
+    out_paths = [cfg.rate_dir / sid for sid in shards]
     logging.info(f"{len(shards)} shards to process")
 
     with ThreadPoolExecutor(cfg.parse_workers) as tp, ProcessPoolExecutor(cfg.parse_workers) as pp:
