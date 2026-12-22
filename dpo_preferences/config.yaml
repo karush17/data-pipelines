@@ -1,0 +1,9 @@
+seed: 1234
+
+data_dir: data
+manifest_dir: manifest
+seq_len: 1024
+n_gram: 3
+num_perm: 128
+threshold: 0.8
+
