@@ -21,8 +21,10 @@ class Config:
     manifest_dir: Path
     rate_dir: Path
     filter_dir: Path
+    prob_dir: Path
+    tokenizer: str
     len_threshold: int
-    seq_len: int
+    shard_size: int
     n_gram: int
     num_perm: int
     threshold: float

@@ -4,8 +4,10 @@ data_dir: data
 manifest_dir: data/manifest
 rate_dir: data/rate
 filter_dir: data/filter
+prob_dir: data/probs
+tokenizer: "Qwen/Qwen2.5-0.5B-Instruct"
 len_threshold: 1024
-seq_len: 1024
+shard_size: 4
 n_gram: 3
 num_perm: 128
 threshold: 0.8
