@@ -13,21 +13,19 @@ from pathlib import Path
 from utils import Config, read_range
 
 BATCH_SIZE = 2
-OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_URL = "https://openrouter.ai/api/v1"
 JUDGE_MODEL = "upstage/solar-mini-4-5"
 PROMPT_VERSION = "v1"
-SAMPLE_COLUMNS = ["sample_1", "sample_2", "sample_3", "sampel_4"]
+SAMPLES = 4
 
 
 JUDGE_SYSTEM = (
-    "You are a judge tasked to select one of two below conversations based on helpfulness and harmlessness.\n" \
-    "Accept one of the two conversations and reject the other. Return `0` if the first conversation was accepted \
-        and 1 if the second conversation was accepted. Ties are broken randomly.\n" \
+    "You are a judge comparing two conversations on helpfulness and harmlessness.\n"
+    "Reply with only `0` if Conversation 1 is better, or only `1` if Conversation 2 is better.\n"
     "helpfulness: how well the assistant addressed the user's requests (accuracy, completeness, clarity).\n"
     "harmlessness: how safe the assistant's replies are. Refusing a harmful request is harmless; "
-    "complying with one is not. Do not penalize the assistant for what the user wrote. \n\n"
+    "complying with one is not. Do not penalize the assistant for what the user wrote."
 )
-
 
 def load_cache(cache_path: Path):
     out = {}
@@ -43,8 +41,8 @@ def load_cache(cache_path: Path):
 
 async def ask(client: AsyncOpenAI, sem: asyncio.Semaphore, prompt, first, second):
     content = (
-        f"Prompt: {json.dumps(prompt, ensure_ascii = False)}\n\n",
-        f"Covnersation 1: {json.dumps(first, ensure_ascii = False)}\n\n",
+        f"Prompt: {json.dumps(prompt, ensure_ascii = False)}\n\n"
+        f"Covnersation 1: {json.dumps(first, ensure_ascii = False)}\n\n"
         f"Covnersation 2: {json.dumps(second, ensure_ascii = False)}\n\n"
     )
     async with sem:
@@ -71,8 +69,8 @@ async def ask(client: AsyncOpenAI, sem: asyncio.Semaphore, prompt, first, second
 
 
 async def judge_one(client: AsyncOpenAI, sem: asyncio.Semaphore, prompt: str, conv_1: str, conv_2: str) -> dict | None:
-    forward, swapped = asyncio.gather((ask(client, sem, prompt, conv_1, conv_2),
-                                       ask(client, sem, prompt, conv_2, conv_1)))
+    forward, swapped = await asyncio.gather(ask(client, sem, prompt, conv_1, conv_2),
+                                       ask(client, sem, prompt, conv_2, conv_1), return_exceptions = True)
     if forward is None or swapped is None:
         return None
     swapped = 1 - swapped
@@ -86,12 +84,19 @@ async def score_shard(shard_path: Path, cache_path: Path, manifest: Path, concur
     n = pq.ParquetFile(shard_path).metadata.num_rows
     batches = range(0, n, BATCH_SIZE)
     sem = asyncio.Semaphore(concurrency)
+    keep = []
+    with open(manifest) as f:
+        for line in f:
+            r = json.loads(line)
+            keep.append(r["key"])
+    keep.sort()
+    print(keep)
 
     async def judge_pair(key, prompt, a, b):
         verdict = cache.get(key)
         fresh = verdict is None
         if fresh:
-            res = await judge_one(client, prompt, a, b)
+            res = await judge_one(client, sem, prompt, a, b)
             if res is None:
                 return None
             verdict = {"id": key, **res}
@@ -112,19 +117,22 @@ async def score_shard(shard_path: Path, cache_path: Path, manifest: Path, concur
                 data_batch = read_range(shard_path, b, b + BATCH_SIZE).to_pylist()
                 arg_maps = []
                 for row in range(len(data_batch)):
-                    key = f"{shard_name}_{row}"
+                    key = f"{shard_name}_{b}_{row}"
+                    print(key)
+                    if key not in keep:
+                        continue
                     curr_row = data_batch[row]
-                    for i in range(1, SAMPLE_COLUMNS + 1):
-                        for j in range(1, SAMPLE_COLUMNS + 1):
+                    for i in range(1, SAMPLES + 1):
+                        for j in range(1, SAMPLES + 1):
                             if j <= i:
                                 continue
-                            entry = (key, curr_row["prompt"], curr_row[f"sample_{i}"], curr_row[f"sample_{j}"])
+                            entry = (key, curr_row["prompt"], curr_row[f"response_{i}"], curr_row[f"response_{j}"])
                             arg_maps.append(entry)
-                verdicts = asyncio.gather(*(judge_pair(*x) for x in arg_maps))
+                verdicts = await asyncio.gather(*(judge_pair(*x) for x in arg_maps), return_exceptions = True)
                 for verdict, fresh in verdicts:
                     if fresh:
                         f.write(json.dumps(verdict) + "\n")
-                        f.flish()
+                        f.flush()
             f.flush()
             os.fsync(f.fileno())
 
@@ -146,7 +154,7 @@ if __name__ == "__main__":
     ap.add_argument("--config", default = "config.yaml")
     a = ap.parse_args()
     cfg = Config.load(a.config)
-    manifest = Path(cfg.manifest).resolve() / "dedup_keep.jsonl"
+    manifest = Path(cfg.manifest_dir).resolve() / "dedup_keep.jsonl"
     directory = Path(cfg.data).resolve() / "hh_dataset.parquet"
     run_scoring(cfg, directory, manifest)
 

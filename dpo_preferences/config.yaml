@@ -1,8 +1,8 @@
 seed: 1234
 
 data_dir: data
-manifest_dir: manifest
-rate_dir: rate
+manifest_dir: data/manifest
+rate_dir: data/rate
 seq_len: 1024
 n_gram: 3
 num_perm: 128
