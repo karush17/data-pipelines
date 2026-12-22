@@ -88,7 +88,8 @@ def dedup_parquets(
                 union(a, b)
 
     # 4. update manifest, log and cleanup
-    keep = [{"file": row_ids[g][0].name, "row": row_ids[g][1], "global_idx": g}
+    keep = [{"file": row_ids[g][0].name, "row": row_ids[g][1], "global_idx": g,
+             "key": f"{row_ids[g][0].stem}_{row_ids[g][1]}"}
             for g in range(len(signatures)) if not is_exact_dup[g] and find(g) == g]
     manifest.write_keep(keep)
     manifest.log(f"kept {len(keep)} / {len(signatures)} prompts -> {manifest.keep_path}")

@@ -17,8 +17,9 @@ MINHASH_SCHEME = "affine32"
 @dataclass(frozen=True)
 class Config:
     seed: int
-    data_dir: str
-    manifest_dir: str
+    data_dir: Path
+    manifest_dir: Path
+    rate_dir: Path
     seq_len: int
     n_gram: int
     num_perm: int
@@ -32,6 +33,13 @@ class Config:
         unknown = set(raw) - known
         if unknown:
             raise ValueError(f"unknown config keys: {sorted(unknown)}")
+
+        for f in fields(cls):
+            if f.type is Path and f.name in raw:
+                p = Path(raw[f.name])
+                p.mkdir(parents=True, exist_ok=True)
+                raw[f.name] = p
+
         return cls(**raw)
 
     @property
