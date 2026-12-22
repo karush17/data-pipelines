@@ -1,5 +1,6 @@
 import json
 import os
+import math
 import random
 import logging
 import argparse
@@ -24,7 +25,7 @@ def filter_for_bias(cfg: Config, save_path: Path, manifest: Path) -> None:
             if gap == 0:
                 buckets["equal"][0].append(r)
                 continue
-            buckets[int(gap)][gap > 0].append(r)
+            buckets[int(math.log2(abs(gap)))][gap > 0].append(r)
 
     out = []
     for name, (shorter, longer) in buckets.items():
