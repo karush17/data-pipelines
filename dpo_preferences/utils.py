@@ -20,6 +20,8 @@ class Config:
     data_dir: Path
     manifest_dir: Path
     rate_dir: Path
+    filtered_dir: Path
+    len_threshold: int
     seq_len: int
     n_gram: int
     num_perm: int

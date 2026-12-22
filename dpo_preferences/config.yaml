@@ -3,6 +3,8 @@ seed: 1234
 data_dir: data
 manifest_dir: data/manifest
 rate_dir: data/rate
+filter_dir: data/filter
+len_threshold: 1024
 seq_len: 1024
 n_gram: 3
 num_perm: 128
