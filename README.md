@@ -29,6 +29,7 @@ Below is the complete list of pipelines implemented.
 |:----:|:------:|:---------:|:-----:|
 |1.|Web-Scale Pretraining|Extract and preprocess of web-scale pretraining data from common crawl.|[(link)](web_scale/writeup.md)|
 |2.|LMSYS SFT Chat Pipeline|SFT chat completions with judge ratings and loss masks.|[(link)](sft_pipeline/writeup.md)|
+|3.|DPO Preference Data Pipeline|DPO accept-reject pairs with cached log-probs.|[(link)](dpo_preferences/writeup.md)|
 
 
 
