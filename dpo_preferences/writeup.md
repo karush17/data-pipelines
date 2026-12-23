@@ -45,8 +45,15 @@ While it is convenient to pass in a single request for a pair, prior work has sh
 
 ### Length Control
 
+DPO-style algorithms are known for possessing length control, wherein longer verbose responses are preferred while shorter responses are rejected. A conventional way to mitigate this bias is by downsampling longer responses such that the number of short and long responses are balanced.
+
+We apply this strategy in our pipeline and keep the responses by binning them as per their lengths. The length gap `|len(chosen) - len(rejected)|` is computed and stored in a bucket map. We use absolute values to create the map. Wthin each bucket, we put the sample in one of the two lists, gap > 0 or gap <= 0. Samples are kept by default in case of equal lengths. Finally, for each bucket, we pick equal number of samples from the shorter and longer lists and shuffle them in the dataset. These are written to a `fitlered.jsonl`.
 
 ### Caching Base Log Probabilities
+
+Once response pairs have been preprocessed and filtered, we can cache them along with their log probabilities. This requires conducting a forward pass of the base model over prompt and response tokens, gathering probabilities corresponding to token indices and writing them to a cache.
+
+The forward pass is counducted separately over the chosen and rejected responses. `prompt + chosen` text is tokenized and passed through the model. Logits of shape `[1, T, V]` are acquired and we gather probabilities from `V` dimension corresponding to input token indices. These are then stored in a fixed-size buffer. The same step is repeated for `prompt + rejected`. Once the buffer reaches its capacity, we write buffer samples to a `.pt` shad file. This serves as the cache consisting of input tokens, log probabilities and response metadata.
 
 
 ## Future Steps
